@@ -1,0 +1,17 @@
+# Ambientes virtuais Python
+venv/
+.venv/
+env/
+
+# Cache do Python
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Arquivos de ambiente / senhas locais
+.env
+
+# Sistema Operacional e IDEs
+.DS_Store
+.vscode/
+.idea/
