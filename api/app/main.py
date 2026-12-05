@@ -9,6 +9,7 @@ from . import schemas
 from .crud import make_crud_router, make_phone_router
 from .database import close_pool, get_cursor, init_pool
 
+from typing import Optional
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -69,7 +70,34 @@ def devolucao_depois(cur, d, linha):
         (d["id_adocao"],),
     )
 
+def permanencia_antes(cur, d):
+    if d["data_saida"] is None:
+        # 1. Impede que o mesmo animal tenha duas permanências em aberto simultaneamente
+        cur.execute(
+            "SELECT 1 FROM permanencia_abrigo WHERE id_animal = %s AND data_saida IS NULL",
+            (d["id_animal"],),
+        )
+        if cur.fetchone():
+            raise HTTPException(409, "Animal já possui uma permanência em abrigo em aberto.")
 
+        # 2. Verifica a capacidade máxima do abrigo
+        cur.execute("SELECT nome, capacidade FROM abrigo WHERE id_abrigo = %s", (d["id_abrigo"],))
+        abrigo = cur.fetchone()
+        if not abrigo:
+            raise HTTPException(404, "Abrigo não encontrado")
+
+        if abrigo["capacidade"] is not None:
+            cur.execute(
+                "SELECT COUNT(*) AS ocupados FROM permanencia_abrigo WHERE id_abrigo = %s AND data_saida IS NULL",
+                (d["id_abrigo"],),
+            )
+            ocupados = cur.fetchone()["ocupados"]
+            if ocupados >= abrigo["capacidade"]:
+                raise HTTPException(
+                    409,
+                    f"Capacidade máxima do abrigo '{abrigo['nome']}' atingida ({ocupados}/{abrigo['capacidade']}).",
+                )
+            
 def permanencia_depois(cur, d, linha):
     if d["data_saida"] is None:
         cur.execute("UPDATE animal SET situacao_atual = 'Em Abrigo' WHERE id_animal = %s", (d["id_animal"],))
@@ -97,7 +125,7 @@ CONFIG = [
     dict(prefix="/adotantes", tag="Adotante", table="adotante", pk="id_adotante", create_model=schemas.Adotante),
     dict(prefix="/resgates", tag="Resgate", table="resgate", pk="id_resgate", create_model=schemas.Resgate),
     dict(prefix="/permanencias", tag="Permanência em Abrigo", table="permanencia_abrigo", pk="id_permanencia",
-         create_model=schemas.PermanenciaAbrigo, after_create=permanencia_depois),
+         create_model=schemas.PermanenciaAbrigo, before_create=permanencia_antes, after_create=permanencia_depois),
     dict(prefix="/atendimentos", tag="Atendimento Veterinário", table="atendimento_veterinario", pk="id_atendimento",
          create_model=schemas.AtendimentoVeterinario),
     dict(prefix="/adocoes", tag="Adoção", table="adocao", pk="id_adocao", create_model=schemas.Adocao,
@@ -217,7 +245,63 @@ def estatisticas_gerais():
             "resumo_geral": resumo,
             "distribuicao_especie_porte": por_especie_porte,
         }
+    
+@app.get("/consultas/ocupacao-abrigos", tags=["Consultas"], summary="Taxa de ocupação atual de cada abrigo")
+def ocupacao_abrigos():
+    with get_cursor() as cur:
+        cur.execute("""
+            SELECT
+                ab.id_abrigo,
+                ab.nome AS nome_abrigo,
+                ab.cidade,
+                ab.capacidade,
+                COUNT(pa.id_permanencia) AS animais_atuais,
+                CASE
+                    WHEN ab.capacidade IS NULL OR ab.capacidade = 0 THEN NULL
+                    ELSE ROUND((COUNT(pa.id_permanencia)::numeric / ab.capacidade) * 100, 1)
+                END AS percentual_ocupacao
+              FROM abrigo ab
+              LEFT JOIN permanencia_abrigo pa
+                ON pa.id_abrigo = ab.id_abrigo AND pa.data_saida IS NULL
+             GROUP BY ab.id_abrigo, ab.nome, ab.cidade, ab.capacidade
+             ORDER BY percentual_ocupacao DESC NULLS LAST, ab.nome
+        """)
+        return cur.fetchall()
 
+@app.get("/consultas/recomendar-animais", tags=["Consultas"], summary="Busca inteligente de animais disponíveis (Match)")
+def recomendar_animais(
+    especie: Optional[str] = None,
+    porte: Optional[str] = None,
+    sexo: Optional[str] = None,
+    idade_max: Optional[int] = None,
+    busca: Optional[str] = None,
+):
+    termo_like = f"%{busca}%" if busca else None
+    with get_cursor() as cur:
+        cur.execute("""
+            SELECT id_animal, nome, especie, raca, sexo, idade_aproximada, porte, caracteristicas
+              FROM animal
+             WHERE situacao_atual = 'Disponível'
+               AND (%s IS NULL OR especie ILIKE %s)
+               AND (%s IS NULL OR porte = %s)
+               AND (%s IS NULL OR sexo = %s)
+               AND (%s IS NULL OR COALESCE(idade_aproximada, 0) <= %s)
+               AND (
+                   %s IS NULL
+                   OR nome ILIKE %s
+                   OR COALESCE(raca, '') ILIKE %s
+                   OR COALESCE(caracteristicas, '') ILIKE %s
+               )
+             ORDER BY nome
+        """, (
+            especie, especie,
+            porte, porte,
+            sexo, sexo,
+            idade_max, idade_max,
+            termo_like, termo_like, termo_like, termo_like,
+        ))
+        return cur.fetchall()
+    
 @app.get("/health", tags=["Raiz"], summary="Verifica status da API e conexão com o PostgreSQL")
 def health_check():
     with get_cursor() as cur:

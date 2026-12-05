@@ -21,14 +21,21 @@ def req(metodo: str, caminho: str, dados: dict | None = None):
 
 
 def rodar_testes():
+    total_ok = 0
+
+    def ok(msg: str):
+        nonlocal total_ok
+        total_ok += 1
+        print(f"[OK {total_ok:02d}] {msg}")
+
     print("=== 1. TESTANDO RAIZ E LISTAGENS ===")
     status, data = req("GET", "/")
     assert status == 200, f"Falha na raiz: {data}"
-    print("[OK] GET / ->", data["mensagem"])
+    ok(f"GET / -> {data['mensagem']}")
 
     status, animais = req("GET", "/animais?limit=5")
     assert status == 200
-    print(f"[OK] GET /animais -> {len(animais)} registros retornados")
+    ok(f"GET /animais -> {len(animais)} registros retornados")
 
     print("\n=== 2. TESTANDO CRUD COMPLETO EM /animais ===")
     novo_animal = {
@@ -38,21 +45,21 @@ def rodar_testes():
         "sexo": "M",
         "idade_aproximada": 3,
         "porte": "Médio",
-        "caracteristicas": "Criado pelo script testar_api.py",
+        "caracteristicas": "Dócil e brincalhão, criado pelo testar_api.py",
         "situacao_atual": "Disponível",
     }
     status, criado = req("POST", "/animais", novo_animal)
     assert status == 201, f"Erro no POST /animais: {criado}"
     id_animal = criado["id_animal"]
-    print(f"[OK] POST /animais -> Criado com id_animal={id_animal}")
+    ok(f"POST /animais -> Criado com id_animal={id_animal}")
 
     status, buscado = req("GET", f"/animais/{id_animal}")
     assert status == 200 and buscado["nome"] == "Rex Teste Automatizado"
-    print(f"[OK] GET /animais/{id_animal} -> Encontrado com sucesso")
+    ok(f"GET /animais/{id_animal} -> Encontrado com sucesso")
 
     status, atualizado = req("PUT", f"/animais/{id_animal}", {"porte": "Grande"})
     assert status == 200 and atualizado["porte"] == "Grande"
-    print(f"[OK] PUT /animais/{id_animal} -> Porte atualizado para Grande")
+    ok(f"PUT /animais/{id_animal} -> Porte atualizado para Grande")
 
     print("\n=== 3. TESTANDO ADOTANTE E TELEFONES (ATRIBUTO MULTIVALORADO) ===")
     novo_adotante = {
@@ -68,7 +75,7 @@ def rodar_testes():
     status, adotante_criado = req("POST", "/adotantes", novo_adotante)
     assert status == 201, f"Erro no POST /adotantes: {adotante_criado}"
     id_adotante = adotante_criado["id_adotante"]
-    print(f"[OK] POST /adotantes -> Criado com id_adotante={id_adotante}")
+    ok(f"POST /adotantes -> Criado com id_adotante={id_adotante}")
 
     tel_1 = "(88) 99999-0001"
     tel_2 = "(88) 98888-0002"
@@ -78,12 +85,12 @@ def rodar_testes():
 
     _, lista_tels = req("GET", f"/adotantes/{id_adotante}/telefones")
     assert len(lista_tels) == 2
-    print(f"[OK] POST & GET /adotantes/{id_adotante}/telefones -> {len(lista_tels)} telefones vinculados")
+    ok(f"POST & GET /adotantes/{id_adotante}/telefones -> {len(lista_tels)} telefones vinculados")
 
     tel_1_enc = urllib.parse.quote(tel_1, safe="")
     st_del_tel, _ = req("DELETE", f"/adotantes/{id_adotante}/telefones/{tel_1_enc}")
     assert st_del_tel == 204
-    print(f"[OK] DELETE /adotantes/{id_adotante}/telefones/{tel_1} -> HTTP 204")
+    ok(f"DELETE /adotantes/{id_adotante}/telefones/{tel_1} -> HTTP 204")
 
     print("\n=== 4. TESTANDO REGRAS DE NEGÓCIO: ADOÇÃO E DEVOLUÇÃO ===")
     adocao_payload = {
@@ -95,15 +102,15 @@ def rodar_testes():
     status, adocao_criada = req("POST", "/adocoes", adocao_payload)
     assert status == 201, f"Erro ao registrar adoção: {adocao_criada}"
     id_adocao = adocao_criada["id_adocao"]
-    print(f"[OK] POST /adocoes -> Adoção {id_adocao} registrada")
+    ok(f"POST /adocoes -> Adoção {id_adocao} registrada")
 
     _, animal_status = req("GET", f"/animais/{id_animal}")
     assert animal_status["situacao_atual"] == "Adotado"
-    print("[OK] Regra de negócio (Adoção) -> Animal marcado como 'Adotado'")
+    ok("Regra de negócio (Adoção) -> Animal marcado como 'Adotado'")
 
     status_dup, _ = req("POST", "/adocoes", adocao_payload)
     assert status_dup == 409, f"Esperava 409 na adoção duplicada, veio {status_dup}"
-    print("[OK] Bloqueio de adoção duplicada -> Retornou HTTP 409")
+    ok("Bloqueio de adoção duplicada -> Retornou HTTP 409")
 
     devolucao_payload = {
         "data_devolucao": "2026-12-05",
@@ -114,41 +121,68 @@ def rodar_testes():
     status, dev_criada = req("POST", "/devolucoes", devolucao_payload)
     assert status == 201, f"Erro ao registrar devolução: {dev_criada}"
     id_devolucao = dev_criada["id_devolucao"]
-    print(f"[OK] POST /devolucoes -> Devolução {id_devolucao} registrada")
+    ok(f"POST /devolucoes -> Devolução {id_devolucao} registrada")
 
     _, animal_devolvido = req("GET", f"/animais/{id_animal}")
     assert animal_devolvido["situacao_atual"] == "Devolvido"
-    print("[OK] Regra de negócio (Devolução) -> Animal marcado como 'Devolvido'")
+    ok("Regra de negócio (Devolução) -> Animal marcado como 'Devolvido'")
 
     status_dev_dup, _ = req("POST", "/devolucoes", devolucao_payload)
     assert status_dev_dup == 409, f"Esperava 409 na devolução duplicada (1:1), veio {status_dev_dup}"
-    print("[OK] Restrição UNIQUE (1:1) em devolução -> Retornou HTTP 409")
+    ok("Restrição UNIQUE (1:1) em devolução -> Retornou HTTP 409")
 
-    print("\n=== 5. TESTANDO CONSULTAS ESPECIAIS (JOIN E UNION ALL) ===")
-    for rota in [
+    print("\n=== 4.1. TESTANDO LOTAÇÃO DE ABRIGO (CAPACIDADE = 1) ===")
+    st_ab, abrigo_tmp = req("POST", "/abrigos", {"nome": "Abrigo Teste Lotação", "cidade": "Quixadá", "capacidade": 1})
+    assert st_ab == 201
+    id_abrigo_tmp = abrigo_tmp["id_abrigo"]
+
+    st_p1, perm1 = req("POST", "/permanencias", {"data_entrada": "2026-12-05", "id_animal": id_animal, "id_abrigo": id_abrigo_tmp})
+    assert st_p1 == 201
+    assert req("GET", f"/animais/{id_animal}")[1]["situacao_atual"] == "Em Abrigo"
+    ok("POST /permanencias -> Entrada registrada e status atualizado para 'Em Abrigo'")
+
+    id_animal_2 = req("POST", "/animais", {**novo_animal, "nome": "Bolinha Lotação"})[1]["id_animal"]
+    st_p2, resp_lotado = req("POST", "/permanencias", {"data_entrada": "2026-12-05", "id_animal": id_animal_2, "id_abrigo": id_abrigo_tmp})
+    assert st_p2 == 409, f"Esperava 409 por lotação, veio {st_p2}"
+    ok(f"Bloqueio de superlotação do abrigo -> HTTP 409 ({resp_lotado['detail']})")
+
+    assert req("DELETE", f"/permanencias/{perm1['id_permanencia']}")[0] == 204
+    assert req("DELETE", f"/animais/{id_animal_2}")[0] == 204
+    assert req("DELETE", f"/abrigos/{id_abrigo_tmp}")[0] == 204
+
+    print("\n=== 5. TESTANDO CONSULTAS ESPECIAIS E ANALÍTICAS ===")
+    query_match = urllib.parse.urlencode({"especie": "Canino", "porte": "Grande", "busca": "dócil"})
+    rotas_consulta = [
         "/health",
         f"/animais/{id_animal}/historico",
         "/consultas/animais-disponiveis",
         "/consultas/animais-em-abrigo",
         "/consultas/resgates-detalhados",
         "/consultas/estatisticas",
-    ]:
+        "/consultas/ocupacao-abrigos",
+        f"/consultas/recomendar-animais?{query_match}",
+    ]
+    for rota in rotas_consulta:
         st, resp = req("GET", rota)
         assert st == 200, f"Erro em {rota}: {resp}"
-        print(f"[OK] GET {rota} -> HTTP 200")
+        ok(f"GET {rota} -> HTTP 200")
 
     print("\n=== 6. LIMPEZA DOS REGISTROS DE TESTE (RESPEITANDO FKs) ===")
     assert req("DELETE", f"/devolucoes/{id_devolucao}")[0] == 204
     assert req("GET", f"/animais/{id_animal}")[1]["situacao_atual"] == "Adotado"
+    ok("DELETE /devolucoes -> Registro removido e animal revertido para 'Adotado'")
+
     assert req("DELETE", f"/adocoes/{id_adocao}")[0] == 204
     assert req("GET", f"/animais/{id_animal}")[1]["situacao_atual"] == "Disponível"
+    ok("DELETE /adocoes -> Registro removido e animal revertido para 'Disponível'")
+
     assert req("DELETE", f"/animais/{id_animal}")[0] == 204
     tel_2_enc = urllib.parse.quote(tel_2, safe="")
     assert req("DELETE", f"/adotantes/{id_adotante}/telefones/{tel_2_enc}")[0] == 204
     assert req("DELETE", f"/adotantes/{id_adotante}")[0] == 204
-    print("[OK] DELETE -> Devolução, Adoção, Animal, Telefone e Adotante removidos")
+    ok("DELETE -> Animal, Telefone e Adotante temporários removidos")
 
-    print("\nTODOS OS 16 TESTES PASSARAM COM SUCESSO!")
+    print(f"\nTODOS OS {total_ok} TESTES PASSARAM COM SUCESSO!")
 
 
 if __name__ == "__main__":

@@ -89,6 +89,32 @@ Sistema relacional modelado e implementado para auxiliar organizações e abrigo
 - **Permanência em Abrigo (`POST /permanencias`):** Quando `data_saida` não é informada, marca o animal como Em Abrigo.
 - **Integridade Referencial:** Violações de UNIQUE, FOREIGN KEY e NOT NULL no PostgreSQL são interceptadas e retornadas como HTTP 409 Conflict com mensagem descritiva.
 
+##  Restauração do Banco de Dados (`dump_projeto_final.sql`)
+
+Para configurar ou atualizar a base de dados local no PostgreSQL com a estrutura completa das 14 tabelas e a massa de dados equilibrada do sistema, siga uma das opções abaixo:
+
+### Opção 1: Via Terminal (`psql`)
+
+1. Certifique-se de que o banco de dados `projeto_final` já foi criado no PostgreSQL (ou crie-o com `createdb -U postgres projeto_final`).
+
+2. Na raiz do repositório, execute o comando de restauração:
+
+   ```bash
+   psql -U postgres -h localhost -d projeto_final -f banco_dados/dump_projeto_final.sql
+   ```
+
+   *(Substitua `postgres` pelo seu usuário local do PostgreSQL, caso utilize outro).*
+
+### Opção 2: Via pgAdmin 4
+
+1. Abra o pgAdmin 4, conecte-se ao servidor local e selecione (ou crie) o banco de dados `projeto_final`.
+
+2. Clique com o botão direito sobre o banco `projeto_final` e selecione **Query Tool**.
+
+3. Clique no ícone de pasta (**Open File**), navegue até `banco_dados/dump_projeto_final.sql` e abra o arquivo.
+
+4. Clique no botão **Execute / Refresh** (`F5`) para recriar as tabelas e popular os registros.
+
 
 ##  Equipe
 
