@@ -1,17 +1,33 @@
-# Ambientes virtuais Python
+
+# Ambientes virtuais Python (raiz e subpastas como api/venv/)
 venv/
 .venv/
 env/
+**/venv/
+**/.venv/
 
-# Cache do Python
+# Cache e artefatos de build do Python
 __pycache__/
+**/__pycache__/
 *.py[cod]
 *$py.class
+.pytest_cache/
 
-# Arquivos de ambiente / senhas locais
+# Arquivos de ambiente e credenciais locais (mantém .env.example no Git)
 .env
+.env.*
+!.env.example
+
+# Logs, arquivos temporários e compactados locais
+*.log
+*.zip
+*.tar.gz
+anotacao.txt
+anotação.txt
 
 # Sistema Operacional e IDEs
 .DS_Store
+Thumbs.db
 .vscode/
 .idea/
+EOF

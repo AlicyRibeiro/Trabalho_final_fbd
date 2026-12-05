@@ -1,8 +1,12 @@
 """Modelos Pydantic (validação de entrada) espelhando as tabelas da Entrega 3."""
 from datetime import date
-from typing import Optional
+from typing import Literal, Optional
 
 from pydantic import BaseModel, Field, create_model
+
+SexoAnimal = Literal["M", "F"]
+PorteAnimal = Literal["Pequeno", "Médio", "Grande"]
+SituacaoAnimal = Literal["Em Abrigo", "Disponível", "Em Tratamento", "Adotado", "Devolvido"]
 
 
 def make_update_model(model: type[BaseModel]) -> type[BaseModel]:
@@ -15,11 +19,14 @@ class Animal(BaseModel):
     nome: str = Field(max_length=100)
     especie: str = Field(max_length=50)
     raca: Optional[str] = Field(None, max_length=50)
-    sexo: Optional[str] = Field(None, min_length=1, max_length=1, description="M ou F")
+    sexo: Optional[SexoAnimal] = Field(None, description="M ou F")
     idade_aproximada: Optional[int] = Field(None, ge=0)
-    porte: Optional[str] = Field(None, max_length=30)
+    porte: Optional[PorteAnimal] = Field(None, description="Pequeno, Médio ou Grande")
     caracteristicas: Optional[str] = None
-    situacao_atual: str = Field(max_length=50, description="Em Abrigo, Disponível, Em Tratamento, Adotado, Devolvido")
+    situacao_atual: SituacaoAnimal = Field(
+        default="Disponível",
+        description="Em Abrigo, Disponível, Em Tratamento, Adotado ou Devolvido",
+    )
 
 
 class Responsavel(BaseModel):

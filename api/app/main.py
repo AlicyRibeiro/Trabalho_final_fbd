@@ -74,6 +74,17 @@ def permanencia_depois(cur, d, linha):
     if d["data_saida"] is None:
         cur.execute("UPDATE animal SET situacao_atual = 'Em Abrigo' WHERE id_animal = %s", (d["id_animal"],))
 
+def adocao_apos_excluir(cur, linha):
+    cur.execute("UPDATE animal SET situacao_atual = 'Disponível' WHERE id_animal = %s", (linha["id_animal"],))
+
+
+def devolucao_apos_excluir(cur, linha):
+    cur.execute(
+        "UPDATE animal SET situacao_atual = 'Adotado' "
+        "WHERE id_animal = (SELECT id_animal FROM adocao WHERE id_adocao = %s)",
+        (linha["id_adocao"],),
+    )
+
 
 # ----------------------------------------------------------------------------
 # Rotas CRUD
@@ -90,9 +101,9 @@ CONFIG = [
     dict(prefix="/atendimentos", tag="Atendimento Veterinário", table="atendimento_veterinario", pk="id_atendimento",
          create_model=schemas.AtendimentoVeterinario),
     dict(prefix="/adocoes", tag="Adoção", table="adocao", pk="id_adocao", create_model=schemas.Adocao,
-         before_create=adocao_antes, after_create=adocao_depois),
+         before_create=adocao_antes, after_create=adocao_depois, after_delete=adocao_apos_excluir),
     dict(prefix="/devolucoes", tag="Devolução", table="devolucao", pk="id_devolucao", create_model=schemas.Devolucao,
-         after_create=devolucao_depois),
+         after_create=devolucao_depois, after_delete=devolucao_apos_excluir),
 ]
 for cfg in CONFIG:
     app.include_router(make_crud_router(**cfg))
@@ -175,6 +186,46 @@ def animais_em_abrigo():
         return cur.fetchall()
 
 
+@app.get("/consultas/estatisticas", tags=["Consultas"], summary="Resumo quantitativo e agrupamento por espécie/porte")
+def estatisticas_gerais():
+    with get_cursor() as cur:
+        cur.execute("""
+            SELECT
+                COUNT(*) AS total_animais,
+                COUNT(*) FILTER (WHERE situacao_atual = 'Disponível') AS disponiveis,
+                COUNT(*) FILTER (WHERE situacao_atual = 'Em Abrigo') AS em_abrigo,
+                COUNT(*) FILTER (WHERE situacao_atual = 'Em Tratamento') AS em_tratamento,
+                COUNT(*) FILTER (WHERE situacao_atual = 'Adotado') AS adotados,
+                COUNT(*) FILTER (WHERE situacao_atual = 'Devolvido') AS devolvidos
+              FROM animal
+        """)
+        resumo = cur.fetchone()
+
+        cur.execute("""
+            SELECT
+                especie,
+                COALESCE(porte, 'Não informado') AS porte,
+                COUNT(*) AS quantidade,
+                COUNT(*) FILTER (WHERE situacao_atual = 'Disponível') AS disponiveis
+              FROM animal
+             GROUP BY especie, porte
+             ORDER BY especie, quantidade DESC
+        """)
+        por_especie_porte = cur.fetchall()
+
+        return {
+            "resumo_geral": resumo,
+            "distribuicao_especie_porte": por_especie_porte,
+        }
+
+@app.get("/health", tags=["Raiz"], summary="Verifica status da API e conexão com o PostgreSQL")
+def health_check():
+    with get_cursor() as cur:
+        cur.execute("SELECT 1 AS ok")
+        cur.fetchone()
+    return {"status": "ok", "database": "connected"}
+
 @app.get("/", tags=["Raiz"])
 def raiz():
     return {"mensagem": "API de Adoção de Animais Resgatados no ar. Documentação em /docs"}
+

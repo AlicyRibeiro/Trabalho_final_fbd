@@ -17,7 +17,8 @@ def make_crud_router(
     create_model: type[BaseModel],
     before_create: Optional[Callable] = None,  # (cur, dados) -> None
     after_create: Optional[Callable] = None,   # (cur, dados, linha) -> None
-) -> APIRouter:
+    after_delete: Optional[Callable] = None,   # (cur, linha) -> None
+)    -> APIRouter:
     router = APIRouter(prefix=prefix, tags=[tag])
     update_model = make_update_model(create_model)
     cols = list(create_model.model_fields.keys())  # whitelist: nomes de colunas vêm daqui, nunca do usuário
@@ -88,9 +89,12 @@ def make_crud_router(
     @router.delete("/{item_id}", status_code=204, summary=f"Remover {tag}")
     def remover(item_id: int):
         with get_cursor() as cur:
-            cur.execute(f"DELETE FROM {table} WHERE {pk} = %s RETURNING {pk}", (item_id,))
-            if not cur.fetchone():
+            cur.execute(f"DELETE FROM {table} WHERE {pk} = %s RETURNING *", (item_id,))
+            linha = cur.fetchone()
+            if not linha:
                 raise HTTPException(404, f"{tag} {item_id} não encontrado")
+            if after_delete:
+                after_delete(cur, linha)
         return Response(status_code=204)
 
     return router
